@@ -105,6 +105,9 @@ end
 
 ---@return boolean
 function lib:IsDirty()
+	if self.session.sizeOriginals and next(self.session.sizeOriginals) then
+		return true
+	end
 	for _, keys in pairs(self.session.pending) do
 		if next(keys) then
 			return true
