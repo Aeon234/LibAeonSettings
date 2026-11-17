@@ -335,6 +335,7 @@ function lib:PromoteOverlay(addonName, onOpen)
 	end
 	self:CloseMenus()
 	self:ShowEditUI(true)
+	PlaySound(self.OPEN_SOUND)
 	if onOpen then
 		onOpen(session)
 	end

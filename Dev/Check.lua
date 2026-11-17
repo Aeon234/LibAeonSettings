@@ -2175,6 +2175,8 @@ do
 	function lib:ShowAddonSamples() end
 	function lib:CloseMenus() end
 	function lib:ShowNativePanel() end
+	lib.OPEN_SOUND = "open"
+	PlaySound = PlaySound or function() end
 	local function Store() return {} end
 	lib:Placement("Overlay A", { title = "Overlay A", store = Store, targets = {} })
 	lib:Placement("Overlay B", { title = "Overlay B", store = Store, targets = {} })
@@ -2297,6 +2299,15 @@ do
 	manager.canEnter = nil
 	Check("overlay: Escape asks again when Blizzard's Edit Mode cannot reopen", shownPanel == nil
 		and shownPopup == "LIBAEONSETTINGS_OVERLAY_EXIT" and session.open)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	local played
+	local savedPlaySound = PlaySound
+	PlaySound = function(sound) played = sound end
+	lib:SwitchFromNative("Overlay A")
+	PlaySound = savedPlaySound
+	Check("overlay: Edit plays edit mode's opening sound", played ~= nil and played == lib.OPEN_SOUND)
 
 	-- Blizzard's Save and Exit may close its Edit Mode before the save reaches the overlay.
 	Reset()
