@@ -189,11 +189,10 @@ function Handlers.EditPosition(window, target)
 	end
 	PlaySound(CLICK_SOUND)
 	window:Close()
-	lib:OpenEditMode(window.addonName)
-	if lib:IsEditing() then
-		lib.session.returnTo = window
+	lib:OpenEditMode(window.addonName, function(session)
+		session.returnTo = window
 		lib:SelectMover(lib:MoverId(window.addonName, target.key))
-	end
+	end)
 end
 
 -- Element Options ------------------------------------------------------------------------------------------------

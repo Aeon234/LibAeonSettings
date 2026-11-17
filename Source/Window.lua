@@ -508,10 +508,9 @@ end
 -- mode opens the window again.
 function Handlers.EditMode(window)
 	window:Close()
-	lib:OpenEditMode(window.addonName)
-	if lib:IsEditing() then
-		lib.session.returnTo = window
-	end
+	lib:OpenEditMode(window.addonName, function(session)
+		session.returnTo = window
+	end)
 end
 
 -- Combat closes every open window; each opens again where it was the next time.

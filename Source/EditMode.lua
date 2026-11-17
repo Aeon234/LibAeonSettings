@@ -137,13 +137,14 @@ end
 function lib:OnBlockingPanelHidden()
 	local waiting = self.session.waitingOpener
 	if waiting and not BlockingPanelShown() then
-		self.session.waitingOpener = nil
-		C_Timer.After(0, function() self:OpenEditMode(waiting) end)
+		local onOpen = self.session.waitingOnOpen
+		self.session.waitingOpener, self.session.waitingOnOpen = nil, nil
+		C_Timer.After(0, function() self:OpenEditMode(waiting, onOpen) end)
 	end
 end
 
-local function WaitForBlockingPanels(addonName)
-	lib.session.waitingOpener = addonName
+local function WaitForBlockingPanels(addonName, onOpen)
+	lib.session.waitingOpener, lib.session.waitingOnOpen = addonName, onOpen
 	lib.hookedPanels = lib.hookedPanels or {}
 	for _, name in ipairs(BLOCKING_PANELS) do
 		local panel = _G[name]
@@ -156,9 +157,11 @@ local function WaitForBlockingPanels(addonName)
 end
 
 ---Opens edit mode from an addon that registered placement. Refused in combat; while the game menu or Blizzard's
----settings are open, it opens once they close.
+---settings are open, it opens once they close; while Blizzard's Edit Mode is open, it switches from it. `onOpen` runs
+---once the session is open, at once or after a switch.
 ---@param addonName string
-function lib:OpenEditMode(addonName)
+---@param onOpen fun(session: LibAeonSettingsSession)?
+function lib:OpenEditMode(addonName, onOpen)
 	local session = self.session
 	if session.open then
 		return
@@ -168,16 +171,20 @@ function lib:OpenEditMode(addonName)
 		return
 	end
 	if InCombatLockdown() then
-		session.waitingOpener = nil
+		session.waitingOpener, session.waitingOnOpen = nil, nil
 		UIErrorsFrame:AddMessage(L.COMBAT_REFUSED, lib:GetColor("destructive"))
 		return
 	end
+	if self:IsNativeEditModeOpen() then
+		self:SwitchFromNative(addonName, onOpen)
+		return
+	end
 	if BlockingPanelShown() then
-		WaitForBlockingPanels(addonName)
+		WaitForBlockingPanels(addonName, onOpen)
 		return
 	end
 
-	session.waitingOpener = nil
+	session.waitingOpener, session.waitingOnOpen = nil, nil
 	-- Edit mode draws over the whole screen; the library's settings windows close first.
 	for _, window in pairs(self.windows or {}) do
 		window:Close()
@@ -199,6 +206,9 @@ function lib:OpenEditMode(addonName)
 	PlaySound(OPEN_SOUND)
 	self.editEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
 	self.editEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+	if onOpen then
+		onOpen(session)
+	end
 end
 
 ---Leaves edit mode, saving every pending position first when `save` is true; otherwise they are dropped.

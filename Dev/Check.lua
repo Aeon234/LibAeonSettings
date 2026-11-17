@@ -54,9 +54,41 @@ InCombatLockdown = function() return false end
 IsLoggedIn = function() return false end
 UIParent = { GetEffectiveScale = function() return 1 end, GetWidth = function() return 1920 end,
 	GetHeight = function() return 1080 end }
-UIErrorsFrame = { AddExternalErrorMessage = function(_, message) errors[#errors + 1] = message end }
+UIErrorsFrame = { AddExternalErrorMessage = function(_, message) errors[#errors + 1] = message end,
+	AddMessage = function(_, message) errors[#errors + 1] = message end }
 PixelUtil = { GetNearestPixelSize = function(value) return value end }
 C_Timer = { After = function(_, callback) callback() end }
+
+-- Blizzard's Edit Mode: its close path asks through the unsaved-changes dialog when it has changes, otherwise hides.
+local managerHooks, dialogHooks = { OnShow = {}, OnHide = {} }, {}
+local shownPanel
+local function RunHooks(list)
+	for _, hook in ipairs(list) do
+		hook()
+	end
+end
+EditModeUnsavedChangesDialog = { shown = false }
+function EditModeUnsavedChangesDialog:HookScript(_, hook) table.insert(dialogHooks, hook) end
+function EditModeUnsavedChangesDialog:IsShown() return self.shown end
+EditModeLayoutDialog = { shown = false }
+function EditModeLayoutDialog:HookScript(_, hook) table.insert(dialogHooks, hook) end
+function EditModeLayoutDialog:IsShown() return self.shown end
+EditModeManagerFrame = { shown = false, active = false, hasChanges = false, closeCalls = 0 }
+function EditModeManagerFrame:IsShown() return self.shown end
+function EditModeManagerFrame:IsEditModeActive() return self.active end
+function EditModeManagerFrame:CanEnterEditMode() return true end
+function EditModeManagerFrame:HookScript(script, hook) table.insert(managerHooks[script], hook) end
+function EditModeManagerFrame.onCloseCallback()
+	local manager = EditModeManagerFrame
+	manager.closeCalls = manager.closeCalls + 1
+	if manager.hasChanges then
+		EditModeUnsavedChangesDialog.shown = true
+		return
+	end
+	manager.shown, manager.active = false, false
+	RunHooks(managerHooks.OnHide)
+end
+ShowUIPanel = function(frame) shownPanel = frame end
 
 function wipe(t)
 	for key in pairs(t) do
@@ -104,7 +136,8 @@ function strlenutf8(text)
 	return count
 end
 for _, file in ipairs({ "Model", "RowLook", "PageLayout", "Controls", "Toggle", "Checkbox", "Slider", "Color",
-	"OrderedList", "Button", "Preview", "Details", "Search", "Landing", "Undo", "TextInput", "Dropdown" }) do
+	"OrderedList", "Button", "Preview", "Details", "Search", "Landing", "Undo", "TextInput", "Dropdown",
+	"NativeEditMode" }) do
 	dofile(root .. "/Source/" .. file .. ".lua")
 end
 
@@ -1988,6 +2021,109 @@ do
 			table.concat(missing, ", ")), #missing == 0)
 	end
 	lib.L, GetLocale = saved, nil
+end
+
+-- Switching from Blizzard's Edit Mode ---------------------------------------------------------------------------
+
+do
+	local manager = EditModeManagerFrame
+	local opened, openedSession
+	-- Stands in for EditMode.lua's: records the opening and runs the caller's callback.
+	function lib:OpenEditMode(addonName, onOpen)
+		opened, openedSession = addonName, {}
+		if onOpen then
+			onOpen(openedSession)
+		end
+	end
+	local function Reset(hasChanges)
+		manager.shown, manager.active, manager.hasChanges, manager.closeCalls = true, true, hasChanges, 0
+		EditModeUnsavedChangesDialog.shown, EditModeLayoutDialog.shown = false, false
+		opened, openedSession, lib.nativeSwitch = nil, nil, nil
+	end
+
+	lib:WatchNativeEditMode()
+	lib:WatchNativeEditMode()
+	Check("native: hooks are installed once", #managerHooks.OnHide == 1 and #managerHooks.OnShow == 1
+		and #dialogHooks == 2)
+
+	-- Save and Exit on a preset layout: the new-layout dialog replaces the unsaved-changes dialog, then Edit Mode
+	-- closes once the layout is saved.
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	EditModeUnsavedChangesDialog.shown, EditModeLayoutDialog.shown = false, true
+	RunHooks(dialogHooks)
+	Check("native: the new-layout dialog keeps the switch", lib.nativeSwitch ~= nil)
+	EditModeLayoutDialog.shown = false
+	manager.shown, manager.active = false, false
+	RunHooks(dialogHooks)
+	RunHooks(managerHooks.OnHide)
+	Check("native: saving a new layout opens the session", opened == "Addon A")
+
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	EditModeUnsavedChangesDialog.shown, EditModeLayoutDialog.shown = false, true
+	RunHooks(dialogHooks)
+	EditModeLayoutDialog.shown = false
+	RunHooks(dialogHooks)
+	Check("native: cancelling the new-layout dialog forgets the switch", lib.nativeSwitch == nil)
+
+	-- The dialog shown again over itself hides and shows at once.
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	RunHooks(dialogHooks)
+	Check("native: the dialog shown again keeps the switch", lib.nativeSwitch ~= nil)
+
+	Reset(false)
+	Check("native: open while Blizzard's Edit Mode is shown and active", lib:IsNativeEditModeOpen())
+	local callerRan
+	lib:SwitchFromNative("Addon A", function(session)
+		callerRan = true
+		session.selected = "x"
+	end)
+	Check("native: switch opens the addon's session after Blizzard's closes", opened == "Addon A")
+	Check("native: a switched session returns to Blizzard's Edit Mode",
+		openedSession ~= nil and openedSession.returnTo == lib.NativeReturn)
+	Check("native: the caller's onOpen runs too", callerRan and openedSession.selected == "x")
+	Check("native: closed after the switch", not lib:IsNativeEditModeOpen())
+
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	lib:SwitchFromNative("Addon A")
+	Check("native: a second Edit while switching is ignored", manager.closeCalls == 1)
+	EditModeUnsavedChangesDialog.shown = false
+	RunHooks(dialogHooks)
+	Check("native: cancelling Blizzard's dialog forgets the switch", lib.nativeSwitch == nil and opened == nil)
+	manager.shown, manager.active = false, false
+	RunHooks(managerHooks.OnHide)
+	Check("native: closing Blizzard's Edit Mode without a switch opens nothing", opened == nil)
+
+	-- Blizzard's Exit and Save and Exit hide the dialog as its Edit Mode closes, before the manager's OnHide hooks run.
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	manager.shown, manager.active = false, false
+	EditModeUnsavedChangesDialog.shown = false
+	RunHooks(dialogHooks)
+	RunHooks(managerHooks.OnHide)
+	Check("native: leaving through Blizzard's dialog opens the session", opened == "Addon A")
+
+	Reset(true)
+	lib:SwitchFromNative("Addon A")
+	manager.shown = false
+	RunHooks(managerHooks.OnHide)
+	Check("native: hidden while still active (Quick Keybind) opens nothing", opened == nil and lib.nativeSwitch == nil)
+
+	Reset(false)
+	InCombatLockdown = function() return true end
+	lib:SwitchFromNative("Addon A")
+	InCombatLockdown = function() return false end
+	Check("native: refused in combat", manager.closeCalls == 0 and opened == nil)
+
+	Reset(false)
+	manager.shown, manager.active = false, false
+	shownPanel = nil
+	lib.NativeReturn:Open()
+	Check("native: return reopens Blizzard's Edit Mode", shownPanel == manager)
+	manager.shown, manager.active = false, false
 end
 
 print(("%d passed, %d failed"):format(passed, failed))

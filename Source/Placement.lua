@@ -173,6 +173,7 @@ function lib:Placement(addonName, declaration)
 		registration = setmetatable({}, registrationMeta)
 		self.registrations[addonName] = registration
 		table.insert(self.order, addonName)
+		self:WatchNativeEditMode()
 	end
 	registration.addonName = addonName
 	registration.title = declaration.title or addonName
