@@ -391,6 +391,11 @@ function lib:RefreshMovers()
 	if session.expanded and not used[session.expanded] then
 		session.expanded = nil
 	end
+	-- On top of Blizzard's Edit Mode one selection shows at a time: selecting a mover clears Blizzard's.
+	if session.overlay and session.selected and session.selected ~= session.nativeCleared then
+		self:ClearNativeSelection()
+	end
+	session.nativeCleared = session.selected
 	self:RefreshLines()
 end
 

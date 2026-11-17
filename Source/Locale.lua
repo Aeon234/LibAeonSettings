@@ -192,3 +192,6 @@ L.REDUCE_MOTION_DESCRIPTION = "Panels and rows appear at once instead of moving.
 L.ADDON_MOVERS = "Addon Movers"
 L.EDIT = "Edit"
 L.EDIT_ADDON_TIP = "Close Blizzard's Edit Mode and move %s's frames in its own edit mode."
+L.SAVE = HUD_EDIT_MODE_SAVE_LAYOUT or "Save"
+L.REVERT = HUD_EDIT_MODE_REVERT_CHANGES or "Revert Changes"
+L.SHOW_MOVERS_TIP = "Show %s's movers on top of Edit Mode."

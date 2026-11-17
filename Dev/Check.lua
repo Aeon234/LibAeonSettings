@@ -89,6 +89,23 @@ function EditModeManagerFrame.onCloseCallback()
 	RunHooks(managerHooks.OnHide)
 end
 ShowUIPanel = function(frame) shownPanel = frame end
+local secureHooks, registryCallbacks = {}, {}
+local shownPopup
+function hooksecurefunc(_, name, hook)
+	secureHooks[name] = secureHooks[name] or {}
+	table.insert(secureHooks[name], hook)
+end
+EventRegistry = {}
+function EventRegistry:RegisterCallback(event, callback)
+	registryCallbacks[event] = registryCallbacks[event] or {}
+	table.insert(registryCallbacks[event], callback)
+end
+StaticPopup_Show = function(which) shownPopup = which end
+StaticPopup_Hide = function(which)
+	if shownPopup == which then
+		shownPopup = nil
+	end
+end
 
 function wipe(t)
 	for key in pairs(t) do
@@ -2123,6 +2140,188 @@ do
 	shownPanel = nil
 	lib.NativeReturn:Open()
 	Check("native: return reopens Blizzard's Edit Mode", shownPanel == manager)
+	manager.shown, manager.active = false, false
+end
+
+-- The overlay on Blizzard's Edit Mode -----------------------------------------------------------------------------
+
+do
+	local manager = EditModeManagerFrame
+	local session = lib.session
+	local preferences, closes, shownUI = {}, {}, 0
+	-- Stand-ins for EditMode.lua, EditUI.lua and the panel's frames.
+	function lib:GetPreference(name) return preferences[name] end
+	function lib:SetPreference(name, value) preferences[name] = value end
+	function lib:BeginSession(opener, shown)
+		session.open, session.opener, session.overlay = true, opener, opener == nil or nil
+		session.shown, session.pending, session.selected = shown, {}, nil
+	end
+	function lib:CloseEditMode(save)
+		table.insert(closes, save)
+		session.open, session.overlay, session.pending = false, nil, {}
+	end
+	function lib:IsDirty()
+		for _, keys in pairs(session.pending) do
+			if next(keys) then
+				return true
+			end
+		end
+
+		return false
+	end
+	function lib:SetAddonShown(addonName, shown) session.shown[addonName] = shown or nil end
+	function lib:ShowEditUI() shownUI = shownUI + 1 end
+	function lib:HideEditUI() end
+	function lib:ShowAddonSamples() end
+	function lib:CloseMenus() end
+	function lib:ShowNativePanel() end
+	local function Store() return {} end
+	lib:Placement("Overlay A", { title = "Overlay A", store = Store, targets = {} })
+	lib:Placement("Overlay B", { title = "Overlay B", store = Store, targets = {} })
+	local function Reset()
+		manager.shown, manager.active, manager.hasChanges, manager.closeCalls = true, true, false, 0
+		session.open, session.overlay, session.opener, session.pending, session.returnTo = false, nil, nil, {}, nil
+		preferences, closes, shownUI, shownPopup, shownPanel, lib.nativeSwitch = {}, {}, 0, nil, nil, nil
+	end
+	local function Pend(addonName)
+		session.pending[addonName] = { frame = { point = "CENTER", x = 1, y = 2 } }
+	end
+	local function Close()
+		manager.shown, manager.active = false, false
+		RunHooks(managerHooks.OnHide)
+	end
+
+	Check("overlay: Blizzard hooks are installed once", #secureHooks.SelectSystem == 1
+		and #secureHooks.RevertAllChanges == 1 and #registryCallbacks["EditMode.SavedLayouts"] == 1)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Check("overlay: a checked box opens the overlay", session.open and session.overlay and session.opener == nil
+		and session.shown["Overlay A"])
+	Check("overlay: the box is remembered", preferences.nativeShown["Overlay A"] == true)
+
+	Reset()
+	preferences.nativeShown = { ["Overlay B"] = true, ["Not Registered"] = true }
+	RunHooks(managerHooks.OnShow)
+	Check("overlay: remembered boxes open it with Blizzard's Edit Mode", session.overlay
+		and session.shown["Overlay B"] and not session.shown["Not Registered"])
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	lib:SetOverlayAddon("Overlay A", false)
+	Check("overlay: unchecking the last box with nothing pending ends it", not session.open and closes[1] == false)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	lib:SetOverlayAddon("Overlay A", false)
+	Check("overlay: unchecking with changes pending keeps it", session.open and #closes == 0)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Close()
+	Check("overlay: closing Blizzard's Edit Mode with nothing pending ends it", not session.open and shownPopup == nil)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	Check("overlay: closing with changes pending asks", session.open and shownPopup == "LIBAEONSETTINGS_OVERLAY_EXIT")
+	local popup = StaticPopupDialogs.LIBAEONSETTINGS_OVERLAY_EXIT
+	popup.OnAccept()
+	Check("overlay: the popup's Save and Exit saves", closes[1] == true)
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	popup.OnCancel()
+	Check("overlay: the popup's Exit Without Saving drops", closes[1] == false)
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	popup.OnEscape()
+	Check("overlay: Escape on the popup reopens Blizzard's Edit Mode", shownPanel == manager and session.open
+		and #closes == 0)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	RunHooks(registryCallbacks["EditMode.SavedLayouts"])
+	Check("overlay: Blizzard's save saves the overlay and goes on", closes[1] == true and session.open
+		and session.overlay and session.shown["Overlay A"])
+
+	-- Making a new layout reverts and then saves in one frame: the overlay's changes are saved, not dropped.
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	local queued = {}
+	local after = C_Timer.After
+	C_Timer.After = function(_, callback) table.insert(queued, callback) end
+	RunHooks(secureHooks.RevertAllChanges)
+	RunHooks(registryCallbacks["EditMode.SavedLayouts"])
+	C_Timer.After = after
+	for _, callback in ipairs(queued) do
+		callback()
+	end
+	Check("overlay: a new layout saves the overlay's changes", #closes == 1 and closes[1] == true)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	RunHooks(secureHooks.RevertAllChanges)
+	Check("overlay: Blizzard's Revert drops the overlay's changes", closes[1] == false and session.open)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	manager.active = false
+	RunHooks(secureHooks.RevertAllChanges)
+	Check("overlay: the revert as Blizzard's Edit Mode closes drops nothing", #closes == 0)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	lib:SwitchFromNative("Overlay B")
+	Check("overlay: Edit makes it a session from that addon, changes kept", session.open and not session.overlay
+		and session.opener == "Overlay B" and session.shown["Overlay B"] and session.pending["Overlay A"] ~= nil
+		and session.returnTo == lib.NativeReturn)
+
+	-- Blizzard's Save and Exit may close its Edit Mode before the save reaches the overlay.
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	RunHooks(registryCallbacks["EditMode.SavedLayouts"])
+	Check("overlay: a save after the close takes the popup away", closes[1] == true and shownPopup == nil)
+
+	Reset()
+	preferences.nativeShown = { ["Overlay A"] = true }
+	lib:SetOverlayAddon("Overlay B", true)
+	Check("overlay: checking a box opens every checked addon", session.shown["Overlay A"] and session.shown["Overlay B"])
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	InCombatLockdown = function() return true end
+	shownPopup = nil
+	StaticPopupDialogs.LIBAEONSETTINGS_OVERLAY_EXIT.OnCancel()
+	InCombatLockdown = function() return false end
+	Check("overlay: the popup's buttons wait out combat", #closes == 0 and shownPopup == "LIBAEONSETTINGS_OVERLAY_EXIT")
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	session.selected = "Overlay A\0frame"
+	RunHooks(secureHooks.SelectSystem)
+	Check("overlay: selecting a Blizzard system clears the overlay's selection", session.selected == nil)
+
+	Reset()
+	InCombatLockdown = function() return true end
+	lib:SetOverlayAddon("Overlay A", true)
+	InCombatLockdown = function() return false end
+	Check("overlay: refused in combat", not session.open and preferences.nativeShown == nil)
+	Reset()
 	manager.shown, manager.active = false, false
 end
 

@@ -34,7 +34,7 @@ function lib:SnapCandidates(dragId, targetRect, followers)
 		for _, value in ipairs({ 0, height / 2, height }) do
 			table.insert(ys, { value = value })
 		end
-		if self:GetPreference("grid") ~= "OFF" then
+		if self:GetPreference("grid") ~= "OFF" and not self.session.overlay then
 			for offset = GRID_SPACING, width / 2, GRID_SPACING do
 				table.insert(xs, { value = width / 2 + offset })
 				table.insert(xs, { value = width / 2 - offset })

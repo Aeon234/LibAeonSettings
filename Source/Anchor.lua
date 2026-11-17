@@ -97,6 +97,9 @@ function lib:SetTargetSize(addonName, target, width, height)
 	end
 	local minimum = size.min or 1
 	size.set(math.max(minimum, width), math.max(minimum, height))
+	if session.overlay then
+		self:RefreshNativePanel()
+	end
 end
 
 ---Gives a target the width or height of the targets it matches, plus each match's extra.

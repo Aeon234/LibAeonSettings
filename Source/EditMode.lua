@@ -15,7 +15,8 @@ local CLOSE_SOUND = SOUNDKIT and SOUNDKIT.IG_MAINMENU_QUIT or 854
 ---@class LibAeonSettingsSession
 ---@field open boolean
 ---@field paused boolean true while combat hides an open session
----@field opener string the addon edit mode was opened from
+---@field opener string? the addon edit mode was opened from; nil for the overlay
+---@field overlay true? the session shows movers on top of Blizzard's Edit Mode, without its own screen
 ---@field shown table<string, boolean> addons whose movers are shown
 ---@field pending table<string, table<string, LibAeonSettingsPosition>> addon -> key -> position, not yet saved
 ---@field hidden table<string, boolean> movers hidden for this session
@@ -80,6 +81,9 @@ function lib:SetPending(addonName, key, position, skipRefresh)
 	registration:ApplyTarget(target)
 	if not skipRefresh then
 		self:RefreshMovers()
+	end
+	if self.session.overlay then
+		self:RefreshNativePanel()
 	end
 end
 
@@ -166,7 +170,7 @@ end
 ---@param onOpen fun(session: LibAeonSettingsSession)?
 function lib:OpenEditMode(addonName, onOpen)
 	local session = self.session
-	if session.open then
+	if session.open and not session.overlay then
 		return
 	end
 	if not self.registrations[addonName] then
@@ -182,6 +186,9 @@ function lib:OpenEditMode(addonName, onOpen)
 		self:SwitchFromNative(addonName, onOpen)
 		return
 	end
+	if session.open then
+		return
+	end
 	if BlockingPanelShown() then
 		WaitForBlockingPanels(addonName, onOpen)
 		return
@@ -192,10 +199,25 @@ function lib:OpenEditMode(addonName, onOpen)
 	for _, window in pairs(self.windows or {}) do
 		window:Close()
 	end
+	self:BeginSession(addonName, { [addonName] = true })
+	self:ShowEditUI(true)
+	PlaySound(OPEN_SOUND)
+	if onOpen then
+		onOpen(session)
+	end
+end
+
+---Starts a session with nothing pending: from `opener` with the `shown` addons' movers, or, with no opener, the
+---overlay on Blizzard's Edit Mode. The caller shows the screen.
+---@param opener string?
+---@param shown table<string, boolean>
+function lib:BeginSession(opener, shown)
+	local session = self.session
 	session.open = true
 	session.paused = false
-	session.opener = addonName
-	session.shown = { [addonName] = true }
+	session.opener = opener
+	session.overlay = opener == nil or nil
+	session.shown = shown
 	session.pending = {}
 	session.hidden = {}
 	session.selected, session.hovered, session.drag = nil, nil, nil
@@ -205,13 +227,8 @@ function lib:OpenEditMode(addonName, onOpen)
 		registration:RefreshTargets()
 	end
 	ShowSamples(session, true)
-	self:ShowEditUI(true)
-	PlaySound(OPEN_SOUND)
 	self.editEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
 	self.editEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-	if onOpen then
-		onOpen(session)
-	end
 end
 
 ---Leaves edit mode, saving every pending position first when `save` is true; otherwise they are dropped.
@@ -259,6 +276,7 @@ function lib:CloseEditMode(save)
 			registration:Apply()
 		end
 	end
+	session.overlay = nil
 end
 
 ---Exit and Escape: closes at once when nothing changed, otherwise asks whether to save.

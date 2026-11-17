@@ -363,6 +363,11 @@ function Handlers.KeyDown(frame, key)
 		lib:RefreshMovers()
 		return
 	end
+	-- On top of Blizzard's Edit Mode, Escape goes on to the game, which closes Blizzard's Edit Mode.
+	if lib.session.overlay then
+		frame:SetPropagateKeyboardInput(true)
+		return
+	end
 	lib:RequestClose(false)
 end
 
@@ -501,6 +506,13 @@ end
 function lib:ShowEditUI(opening)
 	self.ui = self.ui or BuildEditUI()
 	local ui = self.ui
+	if self.session.overlay then
+		self:ShowOverlayUI()
+		return
+	end
+	ui.screen:SetFrameStrata("FULLSCREEN")
+	ui.tint:Show()
+	ui.grid:Show()
 	local resumeAt = self:StopClosing()
 	local placeToolbar = opening == true and not resumeAt
 	if placeToolbar then
@@ -542,7 +554,7 @@ function lib:HideEditUI(animated, after)
 	self:HideFirstTip()
 	self:WatchShift(false)
 	self:CloseAddonsWindow()
-	if animated and ui.screen:IsShown() then
+	if animated and ui.screen:IsShown() and not self.session.overlay then
 		self:PlayClosing(function()
 			lib:FinishHideEditUI()
 			if after then
@@ -556,6 +568,27 @@ function lib:HideEditUI(animated, after)
 	if after then
 		after()
 	end
+end
+
+---The overlay's screen: movers above Blizzard's selection boxes and below its Edit Mode window and dialogs, with no
+---tint, grid, toolbar or opening sequence.
+function lib:ShowOverlayUI()
+	local ui = self.ui
+	-- After combat, the session's return shows it again.
+	if not self:IsNativeEditModeOpen() or self.session.paused or InCombatLockdown() then
+		return
+	end
+	self:StopClosing()
+	self:StopOpening()
+	ui.screen:SetFrameStrata("HIGH")
+	ui.tint:Hide()
+	ui.grid:Hide()
+	ui.toolbar:Hide()
+	ui.screen:Show()
+	self.editLayoutEvents:RegisterEvent("UI_SCALE_CHANGED")
+	self.editLayoutEvents:RegisterEvent("DISPLAY_SIZE_CHANGED")
+	self:RefreshMovers()
+	self:RefreshEffects()
 end
 
 function lib:FinishHideEditUI()

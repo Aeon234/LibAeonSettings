@@ -239,7 +239,8 @@ function lib:RefreshEffects()
 		return
 	end
 	local driver = Driver(ui)
-	local hoverBar = self.session.open and not self.session.paused and self:GetPreference("hoverBar")
+	local hoverBar = self.session.open and not self.session.paused and not self.session.overlay
+		and self:GetPreference("hoverBar")
 	driver:SetShown(hoverBar)
 	if not hoverBar and not self.shiftHidden and not ui.openingActive then
 		ui.toolbar:SetAlpha(1)
