@@ -279,13 +279,13 @@ end
 -- Opening and closing ----------------------------------------------------------------------------------------
 
 ---Opens the window, on the page and at the place it last had this session. Refused in combat, and while edit
----mode is open (which is asked to close first).
+---mode is open (which is asked to close first); the overlay on Blizzard's Edit Mode stays, beneath the window.
 function lib.Window:Open()
 	if InCombatLockdown() then
 		UIErrorsFrame:AddMessage(L.UNAVAILABLE_IN_COMBAT, lib:GetColor("destructive"))
 		return
 	end
-	if lib:IsEditing() then
+	if lib:IsEditing() and not lib.session.overlay then
 		lib:RequestClose(false)
 		if lib:IsEditing() then
 			return
@@ -317,6 +317,7 @@ function lib.Window:Open()
 		Handlers.DrawPresence(self, presence.value)
 	end
 	frame:Show()
+	frame:Raise()
 	if frame.escape then
 		frame.escape:Show()
 	end

@@ -46,15 +46,26 @@ function lib:RestoreSizes(save)
 end
 
 -- Element Options: saves, leaves edit mode and opens the settings: the addon's window on the target's page
--- and section with it pulsing, or the addon's own function.
+-- and section with it pulsing, or the addon's own function. On top of Blizzard's Edit Mode the overlay saves and goes
+-- on instead of leaving.
+-- `opensWindow`: the window opens on the section, rather than where edit mode was opened from.
+local function SaveForOptions(opensWindow)
+	if lib.session.overlay then
+		lib:SettleOverlay(true)
+		return
+	end
+	if opensWindow then
+		lib.session.returnTo = nil
+	end
+	lib:CloseEditMode(true)
+end
+
 local function ElementOptions(mover)
 	local settings = mover.target.settings
 	local addonName = mover.addonName
 	local target = mover.target
 	if type(settings) == "table" then
-		-- The window opens here, on the section, rather than where edit mode was opened from.
-		lib.session.returnTo = nil
-		lib:CloseEditMode(true)
+		SaveForOptions(true)
 		local window = lib.windows and lib.windows[addonName]
 		if not window then
 			lib:Report(addonName, ("settings for %s: the addon has no settings window"):format(target.key))
@@ -63,7 +74,7 @@ local function ElementOptions(mover)
 		window:OpenAt(settings, target)
 		return
 	end
-	lib:CloseEditMode(true)
+	SaveForOptions(false)
 	if type(settings) == "function" then
 		local ok, err = pcall(settings, target)
 		if not ok then
