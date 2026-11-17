@@ -2321,6 +2321,49 @@ do
 	lib:SetOverlayAddon("Overlay A", true)
 	InCombatLockdown = function() return false end
 	Check("overlay: refused in combat", not session.open and preferences.nativeShown == nil)
+
+	-- Snapping to Blizzard's systems.
+	dofile(root .. "/Source/Snap.lua")
+	local function System(left, bottom, width, height, visible)
+		local frame = NewFrame(width, height)
+		frame.left, frame.bottom = left, bottom
+		function frame:IsVisible() return visible end
+
+		return frame
+	end
+	local shownSystem, hiddenSystem, movedSystem = System(100, 200, 50, 40, true), System(300, 300, 10, 10, false),
+		System(500, 500, 20, 20, true)
+	manager.registeredSystemFrames = { shownSystem, hiddenSystem, movedSystem }
+	local savedUI = lib.ui
+	lib.ui = { movers = { other = { IsShown = function() return true end, target = { frame = movedSystem } } } }
+	local function Rect(target) return lib:FrameRect(target.frame) end
+	local function Has(list, value, from)
+		local count = 0
+		for _, line in ipairs(list) do
+			if line.value == value and line.from == from then
+				count = count + 1
+			end
+		end
+
+		return count
+	end
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	local xs, ys = lib:SnapCandidates("dragged", Rect, {})
+	Check("overlay: snaps to a shown Blizzard system's edges and center", Has(xs, 100) == 1 and Has(xs, 125) == 1
+		and Has(xs, 150) == 1 and Has(ys, 200) == 1 and Has(ys, 220) == 1 and Has(ys, 240) == 1)
+	Check("overlay: not to a hidden system", Has(xs, 300) == 0 and Has(ys, 310) == 0)
+	Check("overlay: a system with a mover counts once, as the mover", Has(xs, 500, "other") == 1 and Has(xs, 500) == 0)
+	session.snapTargets = { dragged = "other" }
+	xs = lib:SnapCandidates("dragged", Rect, {})
+	Check("overlay: a chosen snap target leaves Blizzard's systems out", Has(xs, 100) == 0)
+	session.snapTargets = nil
+	Reset()
+	session.open = true
+	preferences.grid = "OFF"
+	xs = lib:SnapCandidates("dragged", Rect, {})
+	Check("overlay: a session does not snap to Blizzard's systems", Has(xs, 100) == 0)
+	lib.ui, manager.registeredSystemFrames = savedUI, nil
 	Reset()
 	manager.shown, manager.active = false, false
 end

@@ -15,9 +15,20 @@ function lib:SnapThreshold()
 	return SNAP_DISTANCE / UIParent:GetEffectiveScale()
 end
 
----Lines a drag can snap to: the screen's edges and center, the grid lines while the grid shows, and the edges and
----centers of every other shown mover's frame, or only the chosen snap target's when the mover has one. Movers in
----`followers` (those attached to the dragged one) are left out.
+-- A rectangle's edges and center as snap lines; `from` is the mover they belong to.
+local function AddRect(xs, ys, left, bottom, width, height, from)
+	for _, value in ipairs({ left, left + width / 2, left + width }) do
+		table.insert(xs, { value = value, from = from })
+	end
+	for _, value in ipairs({ bottom, bottom + height / 2, bottom + height }) do
+		table.insert(ys, { value = value, from = from })
+	end
+end
+
+---Lines a drag can snap to: the screen's edges and center, the grid lines while the grid shows, the edges and
+---centers of every other shown mover's frame, or only the chosen snap target's when the mover has one, and on top of
+---Blizzard's Edit Mode those of its shown systems. Movers in `followers` (those attached to the dragged one) are left
+---out.
 ---@param dragId string
 ---@param targetRect fun(target: table): number?, number?, number?, number? what each other mover covers
 ---@param followers table<string, boolean>
@@ -50,13 +61,20 @@ function lib:SnapCandidates(dragId, targetRect, followers)
 		if id ~= dragId and mover:IsShown() and mover.target and (not only or only == id) and not followers[id] then
 			local left, bottom, frameWidth, frameHeight = targetRect(mover.target)
 			if left then
-				for _, value in ipairs({ left, left + frameWidth / 2, left + frameWidth }) do
-					table.insert(xs, { value = value, from = id })
-				end
-				for _, value in ipairs({ bottom, bottom + frameHeight / 2, bottom + frameHeight }) do
-					table.insert(ys, { value = value, from = id })
-				end
+				AddRect(xs, ys, left, bottom, frameWidth, frameHeight, id)
 			end
+		end
+	end
+
+	if self.session.overlay and not only then
+		local skip = {}
+		for _, mover in pairs(self.ui and self.ui.movers or {}) do
+			if mover.target then
+				skip[mover.target.frame] = true
+			end
+		end
+		for _, rect in ipairs(self:NativeSystemRects(skip)) do
+			AddRect(xs, ys, rect[1], rect[2], rect[3], rect[4])
 		end
 	end
 

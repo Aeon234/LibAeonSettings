@@ -340,6 +340,27 @@ function lib:PromoteOverlay(addonName, onOpen)
 	end
 end
 
+---The rectangles, in UIParent units, of Blizzard's Edit Mode systems shown on screen, leaving out the `skip` frames.
+---@param skip table<table, boolean>
+---@return table rects { left, bottom, width, height } each
+function lib:NativeSystemRects(skip)
+	local rects = {}
+	local manager = EditModeManagerFrame
+	if not self:IsNativeEditModeOpen() or type(manager.registeredSystemFrames) ~= "table" then
+		return rects
+	end
+	for _, frame in ipairs(manager.registeredSystemFrames) do
+		if not skip[frame] and frame:IsVisible() then
+			local left, bottom, width, height = self:FrameRect(frame)
+			if left then
+				table.insert(rects, { left, bottom, width, height })
+			end
+		end
+	end
+
+	return rects
+end
+
 function lib:ClearNativeSelection()
 	if EditModeManagerFrame and EditModeManagerFrame.ClearSelectedSystem then
 		EditModeManagerFrame:ClearSelectedSystem()
