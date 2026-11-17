@@ -76,7 +76,7 @@ function EditModeLayoutDialog:IsShown() return self.shown end
 EditModeManagerFrame = { shown = false, active = false, hasChanges = false, closeCalls = 0 }
 function EditModeManagerFrame:IsShown() return self.shown end
 function EditModeManagerFrame:IsEditModeActive() return self.active end
-function EditModeManagerFrame:CanEnterEditMode() return true end
+function EditModeManagerFrame:CanEnterEditMode() return self.canEnter ~= false end
 function EditModeManagerFrame:HookScript(script, hook) table.insert(managerHooks[script], hook) end
 function EditModeManagerFrame.onCloseCallback()
 	local manager = EditModeManagerFrame
@@ -2286,6 +2286,17 @@ do
 	Check("overlay: Edit makes it a session from that addon, changes kept", session.open and not session.overlay
 		and session.opener == "Overlay B" and session.shown["Overlay B"] and session.pending["Overlay A"] ~= nil
 		and session.returnTo == lib.NativeReturn)
+
+	Reset()
+	lib:SetOverlayAddon("Overlay A", true)
+	Pend("Overlay A")
+	Close()
+	manager.canEnter = false
+	shownPopup = nil
+	popup.OnEscape()
+	manager.canEnter = nil
+	Check("overlay: Escape asks again when Blizzard's Edit Mode cannot reopen", shownPanel == nil
+		and shownPopup == "LIBAEONSETTINGS_OVERLAY_EXIT" and session.open)
 
 	-- Blizzard's Save and Exit may close its Edit Mode before the save reaches the overlay.
 	Reset()

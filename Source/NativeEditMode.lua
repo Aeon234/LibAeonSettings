@@ -401,11 +401,12 @@ function Handlers.OverlayExit(save)
 	lib:CloseEditMode(save)
 end
 
--- Escape keeps the changes: Blizzard's Edit Mode opens again with the overlay. Combat prevents that, so the question
--- is asked again.
+-- Escape keeps the changes: Blizzard's Edit Mode opens again with the overlay. When it cannot (in combat, or while
+-- the game refuses it), the question is asked again.
 function Handlers.OverlayStay()
 	C_Timer.After(0, function()
-		if InCombatLockdown() then
+		local manager = EditModeManagerFrame
+		if InCombatLockdown() or not manager:CanEnterEditMode() then
 			StaticPopup_Show("LIBAEONSETTINGS_OVERLAY_EXIT")
 		else
 			lib.NativeEditModeHandlers.Return()
