@@ -25,17 +25,23 @@ local dropdownMeta = { __index = function(_, name) return lib.Dropdown[name] end
 lib.DropdownHandlers = lib.DropdownHandlers or {}
 local Handlers = lib.DropdownHandlers
 
-local function Choices(setting)
-	if setting.picker == "font" then
-		return lib:FontChoices()
-	elseif setting.picker == "texture" then
-		return lib:TextureChoices()
-	end
+-- The setting's own choices, a list or what its function returns.
+local function OwnChoices(setting)
 	local options = setting.options
 	if type(options) == "function" then
 		options = lib.CallAdopter(options, setting)
 	end
-	options = type(options) == "table" and options or {}
+
+	return type(options) == "table" and options or {}
+end
+
+local function Choices(setting)
+	if setting.picker == "font" then
+		return lib:FontChoices()
+	elseif setting.picker == "texture" then
+		return lib:TextureChoices(OwnChoices(setting))
+	end
+	local options = OwnChoices(setting)
 	if setting.picker == "sound" then
 		return lib:SoundChoices(options)
 	end
@@ -186,9 +192,14 @@ function Handlers.Generate(view, root)
 				if font then
 					fontString:SetFontObject(font)
 				end
-				if choice.texture then
+				if choice.texture or choice.atlas then
 					local sample = button:AttachTexture()
-					sample:SetTexture(choice.texture)
+					if choice.atlas then
+						sample:SetAtlas(choice.atlas)
+					else
+						sample:SetTexture(choice.texture)
+						sample:SetTexCoord(0, 1, 0, 1)
+					end
 					sample:SetDrawLayer("BACKGROUND")
 					sample:SetAlpha(SAMPLE_ALPHA)
 					sample:SetPoint("TOPLEFT", 18, -2)
@@ -289,8 +300,14 @@ local function ChoiceText(setting, value)
 	if setting.multiple then
 		return ChosenText(setting, type(value) == "table" and value or {})
 	end
-	-- A font's or texture's name is its value, so the list is not built only to show it.
+	-- A font's or shared texture's name is its value, so the list is not built only to show it.
 	if setting.picker == "font" or setting.picker == "texture" then
+		for _, choice in ipairs(setting.picker == "texture" and OwnChoices(setting) or {}) do
+			if not choice.title and choice.value == value then
+				return ChoiceLabel(setting, choice)
+			end
+		end
+
 		return value ~= nil and tostring(value) or nil
 	end
 	for _, choice in ipairs(Choices(setting)) do
@@ -312,11 +329,17 @@ function lib.Dropdown:ShowValue()
 	end
 	local value = setting:GetValue()
 	self.dropdown:OverrideText(ChoiceText(setting, value) or setting.placeholder or "")
-	local texture = setting.picker == "texture" and lib:TextureFile(value)
-	if texture then
-		self.sample:SetTexture(texture)
+	local texture, atlas
+	if setting.picker == "texture" then
+		texture, atlas = lib:TextureSample(value, OwnChoices(setting))
 	end
-	self.sample:SetShown(texture and true or false)
+	if atlas then
+		self.sample:SetAtlas(atlas)
+	elseif texture then
+		self.sample:SetTexture(texture)
+		self.sample:SetTexCoord(0, 1, 0, 1)
+	end
+	self.sample:SetShown((texture or atlas) and true or false)
 end
 
 -- The width that fits the longest choice (and the placeholder): its text, the radio mark, the entry's padding and

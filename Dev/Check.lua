@@ -1068,7 +1068,8 @@ do
 	Check("media: without LibSharedMedia, a sound picker lists only its own", #lib:SoundChoices(own) == 2)
 
 	local registry = {
-		statusbar = { Flat = "Interface\\Flat", Empty = "" },
+		statusbar = { Flat = "Interface\\Flat", Empty = "", Shared = "Interface\\Shared" },
+		statusbar_atlas = { ["Blizzard Mana"] = "UI-Mana", Shared = "UI-Shared" },
 		sound = { None = 1, Alarm = "Interface\\alarm.ogg", Bell = "Interface\\bell.ogg" },
 	}
 	local media = LibStub:NewLibrary("LibSharedMedia-3.0")
@@ -1082,8 +1083,22 @@ do
 		return names
 	end
 	local textures = lib:TextureChoices()
-	Check("media: an empty texture file is left out", #textures == 1 and textures[1].value == "Flat")
+	Check("media: an empty texture file is left out", #textures == 3 and textures[2].value == "Flat")
 	Check("media: an unknown texture name has no file", lib:TextureFile("Missing") == nil)
+	Check("media: bar atlases are listed among the bar textures by name",
+		textures[1].value == "Blizzard Mana" and textures[1].atlas == "UI-Mana" and textures[1].texture == nil
+		and textures[3].value == "Shared" and textures[3].texture == "Interface\\Shared")
+	local ownTextures = { { value = "OWN", text = "blizzard health", atlas = "UI-Own" }, { value = "Flat", text = "Flat" } }
+	textures = lib:TextureChoices(ownTextures)
+	Check("media: the setting's own textures sorted among the shared by name, ignoring case, their names winning",
+		#textures == 4 and textures[1] == ownTextures[1] and textures[2].value == "Blizzard Mana"
+		and textures[3] == ownTextures[2] and textures[4].value == "Shared")
+	local file, atlas = lib:TextureSample("OWN", ownTextures)
+	Check("media: an own texture's sample is its atlas", file == nil and atlas == "UI-Own")
+	file, atlas = lib:TextureSample("Blizzard Mana")
+	Check("media: a shared atlas's sample", file == nil and atlas == "UI-Mana")
+	file, atlas = lib:TextureSample("Shared")
+	Check("media: a bar texture wins over an atlas of the same name", file == "Interface\\Shared" and atlas == nil)
 	local sounds = lib:SoundChoices(own)
 	Check("media: the setting's own sounds come first, its None replacing LibSharedMedia's, its names winning",
 		#sounds == 3 and sounds[1] == own[1] and sounds[2] == own[2] and sounds[3].value == "Bell"

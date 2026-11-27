@@ -1,6 +1,6 @@
--- The texture and sound pickers' choices: LibSharedMedia's bar textures and sounds by their registered names, read at
--- each call so media registered later appear; Blizzard's own bar textures without LibSharedMedia. Also playing a
--- sound picker's choice.
+-- The texture and sound pickers' choices: the setting's own, then LibSharedMedia's bar textures, bar atlases and sounds
+-- by their registered names, read at each call so media registered later appear; Blizzard's own bar textures without
+-- LibSharedMedia. Also playing a sound picker's choice.
 
 local lib = LibStub("LibAeonSettings-1.0")
 if not lib.loading then
@@ -16,6 +16,9 @@ local FALLBACK_TEXTURES = {
 -- LibSharedMedia registers its "None" sound as the number 1; a sound picker's setting gives its own None.
 local NONE_SOUND = 1
 local SOUND_CHANNEL = "Master"
+-- LibSharedMedia's media types a texture picker lists, and the choice field each fills: bar textures are files, and
+-- `statusbar_atlas` (the type WeakAuras and its forks register Blizzard's bar art under) holds atlas names.
+local TEXTURE_KINDS = { { "statusbar", "texture" }, { "statusbar_atlas", "atlas" } }
 
 -- A file read from LibSharedMedia's registry directly, so a global override another addon sets with `SetGlobal`
 -- does not turn every entry into the same file. An empty file counts as missing.
@@ -28,41 +31,86 @@ local function MediaFile(files, name)
 	return file
 end
 
----The choices of a texture picker, by name: LibSharedMedia's bar textures, or Blizzard's own.
----@return { value: string, text: string, texture: string }[]
-function lib:TextureChoices()
-	local choices = {}
+-- Alphabetical by name, ignoring case.
+local function ByName(a, b)
+	local left, right = tostring(a.text):lower(), tostring(b.text):lower()
+	if left == right then
+		return tostring(a.text) < tostring(b.text)
+	end
+
+	return left < right
+end
+
+---The choices of a texture picker, sorted by name: the setting's own among LibSharedMedia's bar textures and bar
+---atlases (or Blizzard's own bar textures without it), leaving out every shared name one of the setting's own uses.
+---@param options table[]? the setting's own choices, each `{ value, text, texture?, atlas? }`
+---@return { value: any, text: string, texture: string?, atlas: string? }[]
+function lib:TextureChoices(options)
+	local seen, shared = {}, {}
+	for _, option in ipairs(options or {}) do
+		table.insert(shared, option)
+		seen[tostring(option.text)] = true
+		seen[tostring(option.value)] = true
+	end
 	local media = LibStub("LibSharedMedia-3.0", true)
 	if media then
-		local files = media:HashTable("statusbar")
-		for _, name in ipairs(media:List("statusbar")) do
-			local file = MediaFile(files, name)
-			if file then
-				table.insert(choices, { value = name, text = name, texture = file })
+		for _, kind in ipairs(TEXTURE_KINDS) do
+			local files = media:HashTable(kind[1])
+			for _, name in ipairs(files and media:List(kind[1]) or {}) do
+				local file = MediaFile(files, name)
+				if file and not seen[name] then
+					seen[name] = true
+					table.insert(shared, { value = name, text = name, [kind[2]] = file })
+				end
 			end
 		end
 	else
 		for _, entry in ipairs(FALLBACK_TEXTURES) do
-			table.insert(choices, { value = entry[1], text = entry[1], texture = entry[2] })
+			if not seen[entry[1]] then
+				table.insert(shared, { value = entry[1], text = entry[1], texture = entry[2] })
+			end
+		end
+	end
+	table.sort(shared, ByName)
+
+	return shared
+end
+
+---What a texture picker's saved value draws: one of the setting's own choices, else LibSharedMedia's bar texture or
+---bar atlas by that name, else Blizzard's own bar texture without LibSharedMedia. Nil both when nothing has it.
+---@param value any
+---@param options table[]? the setting's own choices
+---@return string? file
+---@return string? atlas
+function lib:TextureSample(value, options)
+	for _, option in ipairs(options or {}) do
+		if not option.title and option.value == value then
+			return option.texture, option.atlas
+		end
+	end
+	local media = LibStub("LibSharedMedia-3.0", true)
+	if media then
+		local file = MediaFile(media:HashTable("statusbar"), value)
+		if file then
+			return file, nil
+		end
+
+		return nil, MediaFile(media:HashTable("statusbar_atlas"), value)
+	end
+	for _, entry in ipairs(FALLBACK_TEXTURES) do
+		if entry[1] == value then
+			return entry[2], nil
 		end
 	end
 
-	return choices
+	return nil, nil
 end
 
 ---The file a texture picker's saved name stands for, or nil when nothing has that name.
 ---@param name any
 ---@return string?
 function lib:TextureFile(name)
-	local media = LibStub("LibSharedMedia-3.0", true)
-	if media then
-		return MediaFile(media:HashTable("statusbar"), name)
-	end
-	for _, entry in ipairs(FALLBACK_TEXTURES) do
-		if entry[1] == name then
-			return entry[2]
-		end
-	end
+	return (self:TextureSample(name))
 end
 
 ---The choices of a sound picker: the setting's own in their order, then LibSharedMedia's sounds by name, leaving out
