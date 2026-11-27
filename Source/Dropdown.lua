@@ -1,7 +1,7 @@
 -- The dropdown: Blizzard's WowStyle1DropdownTemplate (no step arrows) with Blizzard's menu as a single-choice
 -- list, 220 wide. Choices are in Title Case. Pickers: a font picker draws each choice in its own font (Fonts.lua), a
--- texture picker over a sample of its texture, and a sound picker has a speaker left of the button that plays the
--- saved choice (Media.lua). A choice may ask before it saves; a dropdown may be narrower than 220, or fit its choices.
+-- texture picker over a sample of its texture (`atlases = false` leaves out bar atlases), and a sound picker has a
+-- speaker left of the button that plays the saved choice (Media.lua). A choice may ask before it saves; a dropdown may be narrower than 220, or fit its choices.
 -- An action dropdown keeps no choice: picking runs its `set`, Undo leaves it out and the button shows its placeholder.
 -- A dropdown with `multiple` lists checkboxes instead: each choice is on or off at `path .. "." .. value`, `default`
 -- holds each choice's state, the list stays open while they are checked, and the button names the choices that are on.
@@ -39,7 +39,7 @@ local function Choices(setting)
 	if setting.picker == "font" then
 		return lib:FontChoices()
 	elseif setting.picker == "texture" then
-		return lib:TextureChoices(OwnChoices(setting))
+		return lib:TextureChoices(OwnChoices(setting), setting.atlases == false)
 	end
 	local options = OwnChoices(setting)
 	if setting.picker == "sound" then
@@ -331,7 +331,7 @@ function lib.Dropdown:ShowValue()
 	self.dropdown:OverrideText(ChoiceText(setting, value) or setting.placeholder or "")
 	local texture, atlas
 	if setting.picker == "texture" then
-		texture, atlas = lib:TextureSample(value, OwnChoices(setting))
+		texture, atlas = lib:TextureSample(value, OwnChoices(setting), setting.atlases == false)
 	end
 	if atlas then
 		self.sample:SetAtlas(atlas)
@@ -445,7 +445,7 @@ end
 
 lib:RegisterControl("Dropdown", {
 	fields = { options = true, picker = true, placeholder = true, titleCase = true, confirm = true, verb = true,
-		width = true, action = true, multiple = true },
+		width = true, action = true, multiple = true, atlases = true },
 	Init = Init,
 	Format = ChoiceText,
 	Create = function(half) return lib:CreateDropdown(half) end,

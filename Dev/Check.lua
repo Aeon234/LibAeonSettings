@@ -1099,6 +1099,11 @@ do
 	Check("media: a shared atlas's sample", file == nil and atlas == "UI-Mana")
 	file, atlas = lib:TextureSample("Shared")
 	Check("media: a bar texture wins over an atlas of the same name", file == "Interface\\Shared" and atlas == nil)
+	textures = lib:TextureChoices(nil, true)
+	Check("media: without atlases, only bar textures are listed",
+		#textures == 2 and textures[1].value == "Flat" and textures[2].texture == "Interface\\Shared")
+	file, atlas = lib:TextureSample("Blizzard Mana", nil, true)
+	Check("media: without atlases, a shared atlas has no sample", file == nil and atlas == nil)
 	local sounds = lib:SoundChoices(own)
 	Check("media: the setting's own sounds come first, its None replacing LibSharedMedia's, its names winning",
 		#sounds == 3 and sounds[1] == own[1] and sounds[2] == own[2] and sounds[3].value == "Bell"

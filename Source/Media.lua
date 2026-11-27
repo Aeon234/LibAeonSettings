@@ -44,8 +44,9 @@ end
 ---The choices of a texture picker, sorted by name: the setting's own among LibSharedMedia's bar textures and bar
 ---atlases (or Blizzard's own bar textures without it), leaving out every shared name one of the setting's own uses.
 ---@param options table[]? the setting's own choices, each `{ value, text, texture?, atlas? }`
+---@param noAtlases boolean? leave out LibSharedMedia's bar atlases
 ---@return { value: any, text: string, texture: string?, atlas: string? }[]
-function lib:TextureChoices(options)
+function lib:TextureChoices(options, noAtlases)
 	local seen, shared = {}, {}
 	for _, option in ipairs(options or {}) do
 		table.insert(shared, option)
@@ -55,7 +56,7 @@ function lib:TextureChoices(options)
 	local media = LibStub("LibSharedMedia-3.0", true)
 	if media then
 		for _, kind in ipairs(TEXTURE_KINDS) do
-			local files = media:HashTable(kind[1])
+			local files = not (noAtlases and kind[2] == "atlas") and media:HashTable(kind[1]) or nil
 			for _, name in ipairs(files and media:List(kind[1]) or {}) do
 				local file = MediaFile(files, name)
 				if file and not seen[name] then
@@ -80,9 +81,10 @@ end
 ---bar atlas by that name, else Blizzard's own bar texture without LibSharedMedia. Nil both when nothing has it.
 ---@param value any
 ---@param options table[]? the setting's own choices
+---@param noAtlases boolean? leave out LibSharedMedia's bar atlases
 ---@return string? file
 ---@return string? atlas
-function lib:TextureSample(value, options)
+function lib:TextureSample(value, options, noAtlases)
 	for _, option in ipairs(options or {}) do
 		if not option.title and option.value == value then
 			return option.texture, option.atlas
@@ -91,7 +93,7 @@ function lib:TextureSample(value, options)
 	local media = LibStub("LibSharedMedia-3.0", true)
 	if media then
 		local file = MediaFile(media:HashTable("statusbar"), value)
-		if file then
+		if file or noAtlases then
 			return file, nil
 		end
 
